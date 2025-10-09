@@ -7,10 +7,16 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Set up Node
+    env:
+      FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+      PROJECT_ID: plant-monitor-934a3
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -23,6 +29,3 @@ jobs:
         uses: w9jds/firebase-action@v13.24.0
         with:
           args: deploy --only hosting,functions
-        env:
-    GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
-    PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
