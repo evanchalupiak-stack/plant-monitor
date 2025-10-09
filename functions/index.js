@@ -1,32 +1,73 @@
-/**
- * Import function triggers from their respective submodules:
- *
- * const {onCall} = require("firebase-functions/v2/https");
- * const {onDocumentWritten} = require("firebase-functions/v2/firestore");
- *
- * See a full list of supported triggers at https://firebase.google.com/docs/functions
- */
+const functions = require("firebase-functions");
+const admin = require("firebase-admin");
+const express = require("express");
+const cors = require("cors");
 
-const {setGlobalOptions} = require("firebase-functions");
-const {onRequest} = require("firebase-functions/https");
-const logger = require("firebase-functions/logger");
+admin.initializeApp();
+const db = admin.firestore();
 
-// For cost control, you can set the maximum number of containers that can be
-// running at the same time. This helps mitigate the impact of unexpected
-// traffic spikes by instead downgrading performance. This limit is a
-// per-function limit. You can override the limit for each function using the
-// `maxInstances` option in the function's options, e.g.
-// `onRequest({ maxInstances: 5 }, (req, res) => { ... })`.
-// NOTE: setGlobalOptions does not apply to functions using the v1 API. V1
-// functions should each use functions.runWith({ maxInstances: 10 }) instead.
-// In the v1 API, each function can only serve one request per container, so
-// this will be the maximum concurrent request count.
-setGlobalOptions({ maxInstances: 10 });
+const app = express();
+app.use(cors({ origin: true }));
+app.use(express.json());
 
-// Create and deploy your first functions
-// https://firebase.google.com/docs/functions/get-started
+const TOKEN = functions.config().ingest?.token || "";
 
-// exports.helloWorld = onRequest((request, response) => {
-//   logger.info("Hello logs!", {structuredData: true});
-//   response.send("Hello from Firebase!");
-// });
+function authOk(req) {
+  const a = req.get("authorization") || "";
+  return TOKEN && a === `Bearer ${TOKEN}`;
+}
+
+app.post("/api/ingest", async (req, res) => {
+  try {
+    if (!authOk(req)) return res.status(401).json({ error: "Unauthorized" });
+    const {
+      timestamp, label, confidence,
+      plantPct, stressPct, spots, wiltIdx,
+      luxRaw, luxCal, factor
+    } = req.body || {};
+    const doc = {
+      timestamp: timestamp ? new Date(timestamp) : new Date(),
+      label: String(label || "unknown"),
+      confidence: Number(confidence || 0),
+      plantPct: Number(plantPct || 0),
+      stressPct: Number(stressPct || 0),
+      spots: Number(spots || 0),
+      wiltIdx: Number(wiltIdx || 0),
+      luxRaw: luxRaw != null ? Number(luxRaw) : null,
+      luxCal: luxCal != null ? Number(luxCal) : null,
+      factor:  factor != null ? Number(factor)  : null
+    };
+    const ref = await db.collection("plant_readings").add(doc);
+    await db.collection("meta").doc("latest").set({ ...doc, _id: ref.id });
+    res.json({ ok: true, id: ref.id });
+  } catch (e) {
+    console.error(e); res.status(500).json({ error: String(e.message || e) });
+  }
+});
+
+app.get("/api/latest", async (_req, res) => {
+  try {
+    const snap = await db.collection("meta").doc("latest").get();
+    if (!snap.exists) return res.json(null);
+    const d = snap.data();
+    res.json({ ...d, timestamp: d.timestamp?.toDate ? d.timestamp.toDate().toISOString() : d.timestamp });
+  } catch (e) {
+    console.error(e); res.status(500).json({ error: String(e.message || e) });
+  }
+});
+
+app.get("/api/history", async (req, res) => {
+  try {
+    const limit = Math.min(parseInt(req.query.limit || "200", 10), 2000);
+    const snap = await db.collection("plant_readings").orderBy("timestamp","desc").limit(limit).get();
+    const rows = snap.docs.map(d => {
+      const x = d.data();
+      return { id: d.id, ...x, timestamp: x.timestamp?.toDate ? x.timestamp.toDate().toISOString() : x.timestamp };
+    }).reverse();
+    res.json(rows);
+  } catch (e) {
+    console.error(e); res.status(500).json({ error: String(e.message || e) });
+  }
+});
+
+exports.api = functions.region("us-central1").https.onRequest(app);
