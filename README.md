@@ -1,2 +1,6 @@
+HEAD
 # plant-monitor
 Raspberry Pi 5 + Arduino Nano Plant Health Monitoring System
+
+# plant-monitor
+ d2d1ebd (Add .gitattributes, .gitignore, and README.md.)
