@@ -9,23 +9,44 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
+      # Set these in GitHub → Repo → Settings → Secrets and variables → Actions
       FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-      PROJECT_ID: plant-monitor-934a3
+      PROJECT_ID: plant-monitor-934a3  # or use a secret if you prefer
 
     steps:
-      - name: Checkout
+      - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Setup Node
+      - name: Show repo layout (debug)
+        run: |
+          pwd
+          ls -la
+          echo "---- functions dir ----"
+          ls -la functions || true
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Install Functions deps
+      - name: Install Firebase CLI
+        run: npm i -g firebase-tools
+
+      - name: Install Functions deps (if present)
+        if: ${{ hashFiles('functions/package.json') != '' }}
         working-directory: functions
         run: npm ci
 
-      - name: Deploy (Hosting + Functions)
-        uses: w9jds/firebase-action@v13.24.0
-        with:
-          args: deploy --only hosting,functions
+      - name: Deploy Hosting (+ Functions if present)
+        run: |
+          if [ -f "firebase.json" ]; then
+            if [ -f "functions/package.json" ]; then
+              firebase deploy --project "$PROJECT_ID" --only hosting,functions
+            else
+              echo "No functions/ folder detected; deploying Hosting only."
+              firebase deploy --project "$PROJECT_ID" --only hosting
+            fi
+          else
+            echo "::error ::firebase.json not found at repo root"
+            exit 1
+          fi
