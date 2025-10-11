@@ -20,11 +20,7 @@ function authOk(req) {
 app.post("/api/ingest", async (req, res) => {
   try {
     if (!authOk(req)) return res.status(401).json({ error: "Unauthorized" });
-    const {
-      timestamp, label, confidence,
-      plantPct, stressPct, spots, wiltIdx,
-      luxRaw, luxCal, factor
-    } = req.body || {};
+    const { timestamp, label, confidence, plantPct, stressPct, spots, wiltIdx, luxRaw, luxCal, factor } = req.body || {};
     const doc = {
       timestamp: timestamp ? new Date(timestamp) : new Date(),
       label: String(label || "unknown"),
