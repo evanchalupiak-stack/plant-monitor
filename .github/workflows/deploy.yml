@@ -54,9 +54,9 @@ jobs:
             echo "::error ::firebase.json not found at repo root"
             exit 1
           fi
-          firebase deploy --project "$PROJECT_ID" --only hosting --non-interactive --debug
+          firebase deploy --project "$PROJECT_ID" --only hosting --non-interactive --debug --force
 
       - name: Deploy Functions if present (debug)
         if: ${{ hashFiles('functions/package.json') != '' }}
         run: |
-          firebase deploy --project "$PROJECT_ID" --only functions --non-interactive --debug
+          firebase deploy --project "$PROJECT_ID" --only functions --non-interactive --debug --force
