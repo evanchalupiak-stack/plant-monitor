@@ -9,9 +9,9 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      # Set these in GitHub → Repo → Settings → Secrets and variables → Actions
+      # Make sure this secret exists in GitHub: Settings → Secrets and variables → Actions
       FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-      PROJECT_ID: plant-monitor-934a3  # or use a secret if you prefer
+      PROJECT_ID: plant-monitor-934a3
 
     steps:
       - name: Checkout repo
@@ -21,8 +21,10 @@ jobs:
         run: |
           pwd
           ls -la
+          echo "---- firebase.json ----"
+          test -f firebase.json && cat firebase.json || echo "firebase.json MISSING"
           echo "---- functions dir ----"
-          ls -la functions || true
+          ls -la functions || echo "functions/ MISSING"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -32,21 +34,29 @@ jobs:
       - name: Install Firebase CLI
         run: npm i -g firebase-tools
 
+      - name: Show versions / whoami
+        run: |
+          node -v
+          npm -v
+          firebase --version
+          echo "PROJECT_ID=$PROJECT_ID"
+          # Verify the token has access to the project
+          firebase projects:list --json || true
+
       - name: Install Functions deps (if present)
         if: ${{ hashFiles('functions/package.json') != '' }}
         working-directory: functions
         run: npm ci
 
-      - name: Deploy Hosting (+ Functions if present)
+      - name: Deploy Hosting (debug)
         run: |
-          if [ -f "firebase.json" ]; then
-            if [ -f "functions/package.json" ]; then
-              firebase deploy --project "$PROJECT_ID" --only hosting,functions
-            else
-              echo "No functions/ folder detected; deploying Hosting only."
-              firebase deploy --project "$PROJECT_ID" --only hosting
-            fi
-          else
+          if [ ! -f "firebase.json" ]; then
             echo "::error ::firebase.json not found at repo root"
             exit 1
           fi
+          firebase deploy --project "$PROJECT_ID" --only hosting --non-interactive --debug
+
+      - name: Deploy Functions if present (debug)
+        if: ${{ hashFiles('functions/package.json') != '' }}
+        run: |
+          firebase deploy --project "$PROJECT_ID" --only functions --non-interactive --debug
