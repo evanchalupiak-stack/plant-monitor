@@ -1,12 +1,23 @@
 <!doctype html>
 <html>
 <head>
+
+<!-- Add anywhere near the top of the page -->
+<div id="age-badge" class="age-badge">Last sample: —</div>
   <meta charset="utf-8" />
   <title>🌿 Plant Monitor</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
+.age-badge{
+  display:inline-block;margin:8px 0;padding:6px 10px;border-radius:999px;
+  font:12px/1.2 system-ui,Arial,sans-serif;background:#e5e7eb;color:#111827
+}
+.age-ok    { background:#dcfce7; color:#065f46 }   /* < 20m  */
+.age-warn  { background:#fef3c7; color:#92400e }   /* 20–40m */
+.age-bad   { background:#fee2e2; color:#991b1b }   /* > 40m  */
+
     body{font-family:system-ui,Arial,sans-serif;margin:24px;max-width:980px}
     .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
     .card{border:1px solid #e5e7eb;border-radius:12px;padding:12px}
@@ -42,7 +53,27 @@
   <canvas id="luxChart"></canvas>
 
   <script>
-    const fmt = (x)=> x==null ? "—" : (typeof x==="number" ? x.toFixed(2) : x);
+<script>
+  function setAgeBadge(isoTs){
+    const el = document.getElementById('age-badge');
+    if(!el || !isoTs){ el.textContent = 'Last sample: —'; return; }
+
+    const now = Date.now();
+    const t = new Date(isoTs).getTime();
+    const mins = Math.max(0, Math.round((now - t) / 60000));
+
+    // choose class based on age
+    el.classList.remove('age-ok','age-warn','age-bad');
+    if (mins > 40)      el.classList.add('age-bad');
+    else if (mins > 20) el.classList.add('age-warn');
+    else                el.classList.add('age-ok');
+
+    // human text
+    const human = mins < 1 ? 'just now' : (mins===1 ? '1 min ago' : `${mins} mins ago`);
+    el.textContent = `Last sample: ${human}`;
+  }
+    
+const fmt = (x)=> x==null ? "—" : (typeof x==="number" ? x.toFixed(2) : x);
     const el = (id)=> document.getElementById(id);
 
     let chart;
@@ -82,6 +113,7 @@
         if(latest){
           el('ts').textContent = latest.timestamp ? new Date(latest.timestamp).toLocaleString() : "—";
           el('luxCal').textContent = fmt(latest.luxCal ?? latest.luxRaw);
+          setAgeBadge(latest?.timestamp);
           el('label').textContent = latest.label ?? "—";
           el('conf').textContent = latest.confidence != null ? (latest.confidence*100).toFixed(1) + "%" : "—";
         }
