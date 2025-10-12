@@ -1,14 +1,99 @@
-# minimal dashboard placeholder so Hosting has content
-cat > public/index.html <<'HTML'
 <!doctype html>
 <html>
 <head>
-  <meta charset="utf-8">
-  <title>Plant Monitor</title>
+  <meta charset="utf-8" />
+  <title>🌿 Plant Monitor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body{font-family:system-ui,Arial,sans-serif;margin:24px;max-width:980px}
+    .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+    .card{border:1px solid #e5e7eb;border-radius:12px;padding:12px}
+    .muted{color:#6b7280;font-size:12px}
+    .ok{color:#16a34a}.warn{color:#ea580c}.bad{color:#dc2626}
+    canvas{max-height:360px}
+  </style>
 </head>
 <body>
   <h1>🌿 Plant Monitor</h1>
-  <p>Firebase Hosting is working. API available at <code>/api/latest</code> and <code>/api/history</code>.</p>
+  <p class="muted">Auto-refreshes every 20s. Data via Firebase Functions.</p>
+
+  <div class="cards">
+    <div class="card">
+      <div class="muted">Last update</div>
+      <div id="ts">—</div>
+    </div>
+    <div class="card">
+      <div class="muted">Lux (cal)</div>
+      <div id="luxCal">—</div>
+    </div>
+    <div class="card">
+      <div class="muted">Health label</div>
+      <div id="label">—</div>
+    </div>
+    <div class="card">
+      <div class="muted">Confidence</div>
+      <div id="conf">—</div>
+    </div>
+  </div>
+
+  <h3>Light over time</h3>
+  <canvas id="luxChart"></canvas>
+
+  <script>
+    const fmt = (x)=> x==null ? "—" : (typeof x==="number" ? x.toFixed(2) : x);
+    const el = (id)=> document.getElementById(id);
+
+    let chart;
+    function renderChart(rows){
+      const labels = rows.map(r => new Date(r.timestamp));
+      const lux = rows.map(r => r.luxCal ?? r.luxRaw ?? null);
+
+      if (!chart){
+        const ctx = document.getElementById('luxChart');
+        chart = new Chart(ctx, {
+          type: 'line',
+          data: { labels, datasets: [{ label: 'Lux', data: lux }]},
+          options: {
+            responsive: true,
+            scales: {
+              x: { type: 'time', time: { unit: 'minute' } },
+              y: { beginAtZero: true }
+            }
+          }
+        });
+      } else {
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = lux;
+        chart.update();
+      }
+    }
+
+    async function fetchJSON(url){
+      const r = await fetch(url, { cache: "no-store" });
+      if(!r.ok) throw new Error(await r.text());
+      return r.json();
+    }
+
+    async function refresh(){
+      try{
+        const latest = await fetchJSON('/api/latest');
+        if(latest){
+          el('ts').textContent = latest.timestamp ? new Date(latest.timestamp).toLocaleString() : "—";
+          el('luxCal').textContent = fmt(latest.luxCal ?? latest.luxRaw);
+          el('label').textContent = latest.label ?? "—";
+          el('conf').textContent = latest.confidence != null ? (latest.confidence*100).toFixed(1) + "%" : "—";
+        }
+        const history = await fetchJSON('/api/history?limit=200');
+        renderChart(history);
+      }catch(e){
+        console.error(e);
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 20000);
+  </script>
 </body>
 </html>
-HTML
