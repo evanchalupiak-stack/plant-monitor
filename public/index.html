@@ -52,80 +52,86 @@
   <h3>Light over time</h3>
   <canvas id="luxChart"></canvas>
 
-  <script>
+ <script>
+(function(){
+  // helpers
+  const $ = (id)=> document.getElementById(id);
+  const fmt = (x)=> x==null ? "—" : (typeof x==="number" ? Number(x).toFixed(2) : x);
+
+  async function fetchJSON(url){
+    const r = await fetch(url, { cache: "no-store" });
+    if(!r.ok) throw new Error(await r.text());
+    return r.json();
+  }
 
   function setAgeBadge(isoTs){
-    const el = document.getElementById('age-badge');
-    if(!el || !isoTs){ el.textContent = 'Last sample: —'; return; }
-
+    const el = $("age-badge");
+    if(!el || !isoTs){ el.textContent = "Last sample: —"; return; }
     const now = Date.now();
     const t = new Date(isoTs).getTime();
     const mins = Math.max(0, Math.round((now - t) / 60000));
-
-    // choose class based on age
-    el.classList.remove('age-ok','age-warn','age-bad');
-    if (mins > 40)      el.classList.add('age-bad');
-    else if (mins > 20) el.classList.add('age-warn');
-    else                el.classList.add('age-ok');
-
-    // human text
-    const human = mins < 1 ? 'just now' : (mins===1 ? '1 min ago' : `${mins} mins ago`);
-    el.textContent = `Last sample: ${human}`;
+    el.classList.remove("age-ok","age-warn","age-bad");
+    if (mins > 40)      el.classList.add("age-bad");
+    else if (mins > 20) el.classList.add("age-warn");
+    else                el.classList.add("age-ok");
+    el.textContent = mins < 1 ? "Last sample: just now"
+      : (mins===1 ? "Last sample: 1 min ago" : `Last sample: ${mins} mins ago`);
   }
-    
-const fmt = (x)=> x==null ? "—" : (typeof x==="number" ? x.toFixed(2) : x);
-    const el = (id)=> document.getElementById(id);
 
-    let chart;
-    function renderChart(rows){
-      const labels = rows.map(r => new Date(r.timestamp));
-      const lux = rows.map(r => r.luxCal ?? r.luxRaw ?? null);
+  // optional: chart support if a canvas with id="luxChart" exists and Chart.js is loaded
+  let chart = null;
+  function renderChart(rows){
+    const canvas = $("luxChart");
+    if (!canvas || typeof Chart === "undefined") return;
+    const labels = rows.map(r => new Date(r.timestamp));
+    const lux = rows.map(r => r.luxCal ?? r.luxRaw ?? null);
+    if (!chart){
+      chart = new Chart(canvas, {
+        type: "line",
+        data: { labels, datasets: [{ label: "Lux", data: lux }]},
+        options: { responsive: true, scales: { y: { beginAtZero: true } } }
+      });
+    } else {
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = lux;
+      chart.update();
+    }
+  }
 
-      if (!chart){
-        const ctx = document.getElementById('luxChart');
-        chart = new Chart(ctx, {
-          type: 'line',
-          data: { labels, datasets: [{ label: 'Lux', data: lux }]},
-          options: {
-            responsive: true,
-            scales: {
-              x: { type: 'time', time: { unit: 'minute' } },
-              y: { beginAtZero: true }
-            }
-          }
-        });
+  async function refresh(){
+    try{
+      const latest = await fetchJSON("/api/latest");
+      if (latest){
+        $("ts")     && ($("ts").textContent = latest.timestamp ? new Date(latest.timestamp).toLocaleString() : "—");
+        $("luxCal") && ($("luxCal").textContent = fmt(latest.luxCal ?? latest.luxRaw));
+        $("label")  && ($("label").textContent = latest.label ?? "—");
+        $("conf")   && ($("conf").textContent = latest.confidence != null ? (latest.confidence*100).toFixed(1) + "%" : "—");
+        setAgeBadge(latest.timestamp);
       } else {
-        chart.data.labels = labels;
-        chart.data.datasets[0].data = lux;
-        chart.update();
+        setAgeBadge(null);
       }
-    }
 
-    async function fetchJSON(url){
-      const r = await fetch(url, { cache: "no-store" });
-      if(!r.ok) throw new Error(await r.text());
-      return r.json();
-    }
-
-    async function refresh(){
-      try{
-        const latest = await fetchJSON('/api/latest');
-        if(latest){
-          el('ts').textContent = latest.timestamp ? new Date(latest.timestamp).toLocaleString() : "—";
-          el('luxCal').textContent = fmt(latest.luxCal ?? latest.luxRaw);
-          setAgeBadge(latest?.timestamp);
-          el('label').textContent = latest.label ?? "—";
-          el('conf').textContent = latest.confidence != null ? (latest.confidence*100).toFixed(1) + "%" : "—";
-        }
-        const history = await fetchJSON('/api/history?limit=200');
+      // history is optional; only render if endpoint exists
+      try {
+        const history = await fetchJSON("/api/history?limit=200");
         renderChart(history);
-      }catch(e){
-        console.error(e);
+      } catch(e) {
+        // ignore if history route not present
       }
+    } catch (e){
+      console.error("refresh failed:", e);
+      // keep badge visible as "—" if latest failed
+      setAgeBadge(null);
     }
+  }
 
+  // initial + auto refresh
+  document.addEventListener("DOMContentLoaded", () => {
     refresh();
     setInterval(refresh, 20000);
-  </script>
+  });
+})();
+</script>
+
 </body>
 </html>
