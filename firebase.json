@@ -1,8 +1,5 @@
 {
-  "functions": {
-    "source": "functions",
-    "runtime": "nodejs20"
-  },
+  "functions": { "source": "functions", "runtime": "nodejs20" },
   "hosting": [
     {
       "site": "plant-monitor-934a3",
@@ -12,5 +9,10 @@
         { "source": "/api/**", "function": "api" }
       ]
     }
-  ]
+  ],
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  }
 }
+
