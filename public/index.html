@@ -14,7 +14,7 @@
   display:inline-block;margin:8px 0;padding:6px 10px;border-radius:999px;
   font:12px/1.2 system-ui,Arial,sans-serif;background:#e5e7eb;color:#111827
 }
-.age-ok    { background:#dcfce7; color:#065f46 }   /* < 20m  */
+.age-ok    { background:#dcfce7; color:#065f46}   /* < 20m  */
 .age-warn  { background:#fef3c7; color:#92400e }   /* 20–40m */
 .age-bad   { background:#fee2e2; color:#991b1b }   /* > 40m  */
 
@@ -53,7 +53,7 @@
   <canvas id="luxChart"></canvas>
 
   <script>
-<script>
+
   function setAgeBadge(isoTs){
     const el = document.getElementById('age-badge');
     if(!el || !isoTs){ el.textContent = 'Last sample: —'; return; }
