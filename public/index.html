@@ -3,7 +3,11 @@
 <head>
 
 <!-- Add anywhere near the top of the page -->
-<div id="age-badge" class="age-badge">Last sample: —</div>
+<div style="display:flex;gap:8px;align-items:center;margin:8px 0;">
+  <div id="age-badge" class="age-badge">Last sample: —</div>
+  <button id="refreshBtn">Refresh</button>
+  <small id="lastChecked" style="opacity:.7;">Last checked: —</small>
+</div>
   <meta charset="utf-8" />
   <title>🌿 Plant Monitor</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -54,83 +58,69 @@
 
  <script>
 (function(){
-  // helpers
-  const $ = (id)=> document.getElementById(id);
+  const $ = (id)=>document.getElementById(id);
   const fmt = (x)=> x==null ? "—" : (typeof x==="number" ? Number(x).toFixed(2) : x);
 
-  async function fetchJSON(url){
-    const r = await fetch(url, { cache: "no-store" });
-    if(!r.ok) throw new Error(await r.text());
-    return r.json();
+  async function fetchJSON(url, etag){
+    const headers = {};
+    if (etag) headers["If-None-Match"] = etag;
+    const r = await fetch(url, { cache: "no-store", headers });
+    if (r.status === 304) return { notModified: true };
+    if (!r.ok) throw new Error(await r.text());
+    return { json: await r.json(), etag: r.headers.get("ETag") || null };
   }
 
   function setAgeBadge(isoTs){
     const el = $("age-badge");
-    if(!el || !isoTs){ el.textContent = "Last sample: —"; return; }
-    const now = Date.now();
-    const t = new Date(isoTs).getTime();
-    const mins = Math.max(0, Math.round((now - t) / 60000));
-    el.classList.remove("age-ok","age-warn","age-bad");
-    if (mins > 40)      el.classList.add("age-bad");
-    else if (mins > 20) el.classList.add("age-warn");
-    else                el.classList.add("age-ok");
-    el.textContent = mins < 1 ? "Last sample: just now"
-      : (mins===1 ? "Last sample: 1 min ago" : `Last sample: ${mins} mins ago`);
+    if(!el || !isoTs){ el.textContent = "Last sample: —"; el.className="age-badge"; return; }
+    const now = Date.now(), t = new Date(isoTs).getTime();
+    const mins = Math.max(0, Math.round((now - t)/60000));
+    el.className = "age-badge " + (mins>40 ? "age-bad" : mins>20 ? "age-warn" : "age-ok");
+    el.textContent = mins<1 ? "Last sample: just now" : (mins===1 ? "Last sample: 1 min ago" : `Last sample: ${mins} mins ago`);
   }
 
-  // optional: chart support if a canvas with id="luxChart" exists and Chart.js is loaded
-  let chart = null;
-  function renderChart(rows){
-    const canvas = $("luxChart");
-    if (!canvas || typeof Chart === "undefined") return;
-    const labels = rows.map(r => new Date(r.timestamp));
-    const lux = rows.map(r => r.luxCal ?? r.luxRaw ?? null);
-    if (!chart){
-      chart = new Chart(canvas, {
-        type: "line",
-        data: { labels, datasets: [{ label: "Lux", data: lux }]},
-        options: { responsive: true, scales: { y: { beginAtZero: true } } }
-      });
-    } else {
-      chart.data.labels = labels;
-      chart.data.datasets[0].data = lux;
-      chart.update();
-    }
+  function stampLastChecked(){
+    const el = $("lastChecked");
+    if (el) el.textContent = "Last checked: " + new Date().toLocaleString();
   }
+
+  let latestEtag = null;
 
   async function refresh(){
     try{
-      const latest = await fetchJSON("/api/latest");
-      if (latest){
+      const res = await fetchJSON("/api/latest", latestEtag);
+      if (!res.notModified && res.json){
+        latestEtag = res.etag || null;
+        const latest = res.json;
         $("ts")     && ($("ts").textContent = latest.timestamp ? new Date(latest.timestamp).toLocaleString() : "—");
         $("luxCal") && ($("luxCal").textContent = fmt(latest.luxCal ?? latest.luxRaw));
         $("label")  && ($("label").textContent = latest.label ?? "—");
-        $("conf")   && ($("conf").textContent = latest.confidence != null ? (latest.confidence*100).toFixed(1) + "%" : "—");
+        $("conf")   && ($("conf").textContent  = latest.confidence!=null ? (latest.confidence*100).toFixed(1)+"%" : "—");
         setAgeBadge(latest.timestamp);
-      } else {
-        setAgeBadge(null);
       }
-
-      // history is optional; only render if endpoint exists
-      try {
-        const history = await fetchJSON("/api/history?limit=200");
-        renderChart(history);
-      } catch(e) {
-        // ignore if history route not present
-      }
-    } catch (e){
+    } catch(e){
       console.error("refresh failed:", e);
-      // keep badge visible as "—" if latest failed
       setAgeBadge(null);
+    } finally {
+      stampLastChecked();
     }
+
+    // (Optional) lazy-load history once on user demand to avoid extra calls
+    // You can attach another button to fetch /api/history if you want.
   }
 
-  // initial + auto refresh
   document.addEventListener("DOMContentLoaded", () => {
+    $("refreshBtn")?.addEventListener("click", refresh);
+    // one-time load on open
     refresh();
-    setInterval(refresh, 20000);
+    // NO setInterval here — manual refresh only
+    // Optional: refresh when tab regains focus (cheap and user-driven):
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refresh();
+    });
   });
 })();
+
 </script>
 
 </body>
